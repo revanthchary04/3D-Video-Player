@@ -43,6 +43,24 @@ export function use3DRenderer({
     }
   }, [canvasRef]);
 
+  /** Draw a single frame to canvas */
+  const drawSingleFrame = useCallback(() => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    syncCanvasSize();
+    renderFrame(
+      ctx,
+      video,
+      canvas.width,
+      canvas.height,
+      displayModeRef.current,
+      colorModeRef.current
+    );
+  }, [videoRef, canvasRef, syncCanvasSize]);
+
   /** Main render loop */
   const startLoop = useCallback(() => {
     const video = videoRef.current;
@@ -81,35 +99,40 @@ export function use3DRenderer({
       startLoop();
     } else {
       stopLoop();
-      // Render a single frame when paused so the canvas isn't blank
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (video && canvas) {
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx) {
-          syncCanvasSize();
-          renderFrame(
-            ctx, video,
-            canvas.width, canvas.height,
-            displayModeRef.current, colorModeRef.current
-          );
-        }
-      }
+      drawSingleFrame();
     }
     return stopLoop;
-  }, [isPlaying, startLoop, stopLoop, syncCanvasSize, videoRef, canvasRef]);
+  }, [isPlaying, startLoop, stopLoop, drawSingleFrame]);
+
+  // Redraw when seek occurs or metadata loads while paused
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onSeekEvent = () => {
+      if (!isPlaying) {
+        drawSingleFrame();
+      }
+    };
+
+    video.addEventListener('seeked', onSeekEvent);
+    video.addEventListener('seeking', onSeekEvent);
+    video.addEventListener('timeupdate', onSeekEvent);
+    video.addEventListener('loadeddata', onSeekEvent);
+
+    return () => {
+      video.removeEventListener('seeked', onSeekEvent);
+      video.removeEventListener('seeking', onSeekEvent);
+      video.removeEventListener('timeupdate', onSeekEvent);
+      video.removeEventListener('loadeddata', onSeekEvent);
+    };
+  }, [videoRef, isPlaying, drawSingleFrame]);
 
   // Re-render a single frame when mode changes while paused
   useEffect(() => {
     if (isPlaying) return; // loop handles this live
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas) return;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return;
-    syncCanvasSize();
-    renderFrame(ctx, video, canvas.width, canvas.height, displayMode, colorMode);
-  }, [displayMode, colorMode, isPlaying, videoRef, canvasRef, syncCanvasSize]);
+    drawSingleFrame();
+  }, [displayMode, colorMode, isPlaying, drawSingleFrame]);
 
   // Resize observer to keep canvas sharp on window resize
   useEffect(() => {
@@ -118,15 +141,11 @@ export function use3DRenderer({
 
     const ro = new ResizeObserver(() => {
       syncCanvasSize();
-      // If paused, redraw with new size
       if (!isPlaying) {
-        const video = videoRef.current;
-        if (!video) return;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx) renderFrame(ctx, video, canvas.width, canvas.height, displayModeRef.current, colorModeRef.current);
+        drawSingleFrame();
       }
     });
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [canvasRef, videoRef, isPlaying, syncCanvasSize]);
+  }, [canvasRef, isPlaying, syncCanvasSize, drawSingleFrame]);
 }

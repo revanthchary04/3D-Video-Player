@@ -58,10 +58,13 @@ export function useVideoPlayer(): [VideoPlayerState, VideoPlayerControls] {
     };
     const onTimeUpdate = () => {
       let buffered = 0;
-      if (video.buffered.length > 0) {
+      if (video.buffered.length > 0 && video.duration > 0) {
         buffered = video.buffered.end(video.buffered.length - 1) / video.duration;
       }
       patch({ currentTime: video.currentTime, buffered });
+    };
+    const onSeeked = () => {
+      patch({ currentTime: video.currentTime });
     };
     const onVolumeChange = () => {
       patch({ volume: video.volume, muted: video.muted });
@@ -89,6 +92,8 @@ export function useVideoPlayer(): [VideoPlayerState, VideoPlayerControls] {
     video.addEventListener('ended', onEnded);
     video.addEventListener('loadedmetadata', onLoadedMetadata);
     video.addEventListener('timeupdate', onTimeUpdate);
+    video.addEventListener('seeked', onSeeked);
+    video.addEventListener('seeking', onSeeked);
     video.addEventListener('volumechange', onVolumeChange);
     video.addEventListener('error', onError);
 
@@ -98,6 +103,8 @@ export function useVideoPlayer(): [VideoPlayerState, VideoPlayerControls] {
       video.removeEventListener('ended', onEnded);
       video.removeEventListener('loadedmetadata', onLoadedMetadata);
       video.removeEventListener('timeupdate', onTimeUpdate);
+      video.removeEventListener('seeked', onSeeked);
+      video.removeEventListener('seeking', onSeeked);
       video.removeEventListener('volumechange', onVolumeChange);
       video.removeEventListener('error', onError);
     };
@@ -120,8 +127,10 @@ export function useVideoPlayer(): [VideoPlayerState, VideoPlayerControls] {
   const seek = useCallback((time: number) => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, Math.min(time, v.duration || 0));
-  }, []);
+    const target = Math.max(0, Math.min(time, v.duration || 0));
+    v.currentTime = target;
+    patch({ currentTime: target });
+  }, [patch]);
 
   const setVolume = useCallback((vol: number) => {
     const v = videoRef.current;
