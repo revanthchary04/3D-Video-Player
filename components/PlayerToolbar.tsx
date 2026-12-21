@@ -1,13 +1,22 @@
 'use client';
 
-import { useRef, useState, useEffect } from 'react';
-import { DisplayMode, ColorMode, COLOR_MODE_LABELS } from '@/lib/anaglyphShader';
+import { useRef, useState, useEffect, useCallback } from 'react';
+import {
+  DisplayMode,
+  ColorMode,
+  COLOR_MODE_LABELS,
+  CustomEyeColors,
+} from '@/lib/anaglyphShader';
+import { CustomEyeColorPicker } from './CustomEyeColorPicker';
 
 interface Props {
   displayMode: DisplayMode;
   colorMode: ColorMode;
+  customColors: CustomEyeColors;
   onDisplayMode: (m: DisplayMode) => void;
   onColorMode: (m: ColorMode) => void;
+  onCustomColorsChange: (colors: CustomEyeColors) => void;
+  onDropdownOpenChange?: (open: boolean) => void;
   filename?: string;
   visible: boolean;
 }
@@ -26,10 +35,11 @@ const COLOR_MODES: ColorMode[] = [
   'yellow-magenta',
   'green-magenta',
   'amber-blue',
+  'custom',
 ];
 
 // Lens colors for the glasses icon preview
-const LENS_COLORS: Record<ColorMode, [string, string]> = {
+const PRESET_LENS_COLORS: Record<Exclude<ColorMode, 'custom'>, [string, string]> = {
   off:              ['#ffffff30', '#ffffff30'],
   original:         ['#ffffff90', '#ffffff90'],
   'red-cyan':       ['#ef444490', '#22d3ee90'],
@@ -38,41 +48,64 @@ const LENS_COLORS: Record<ColorMode, [string, string]> = {
   'amber-blue':     ['#f59e0b90', '#3b82f690'],
 };
 
+function getLensColors(mode: ColorMode, customColors: CustomEyeColors): [string, string] {
+  if (mode === 'custom') {
+    return [`${customColors.left}cc`, `${customColors.right}cc`];
+  }
+  return PRESET_LENS_COLORS[mode];
+}
+
 function GlassesIcon({ left, right }: { left: string; right: string }) {
   return (
     <svg width="20" height="13" viewBox="0 0 32 18" fill="none">
-      <rect x="1" y="2" width="12" height="13" rx="3" fill={left} />
-      <rect x="19" y="2" width="12" height="13" rx="3" fill={right} />
+      <rect x="1" y="2" width="12" height="13" rx="3" fill={left} stroke="white" strokeOpacity="0.18" strokeWidth="0.75" />
+      <rect x="19" y="2" width="12" height="13" rx="3" fill={right} stroke="white" strokeOpacity="0.18" strokeWidth="0.75" />
       <path d="M13 8.5h6" stroke="white" strokeOpacity="0.4" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
 
 export function PlayerToolbar({
-  displayMode, colorMode,
-  onDisplayMode, onColorMode,
-  filename, visible,
+  displayMode,
+  colorMode,
+  customColors,
+  onDisplayMode,
+  onColorMode,
+  onCustomColorsChange,
+  onDropdownOpenChange,
+  filename,
+  visible,
 }: Props) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const is3DActive = colorMode !== 'off';
-  const [lensL, lensR] = LENS_COLORS[colorMode];
+  const [lensL, lensR] = getLensColors(colorMode, customColors);
+
+  const closeDropdown = useCallback(() => {
+    setDropdownOpen(false);
+    onDropdownOpenChange?.(false);
+  }, [onDropdownOpenChange]);
 
   // Close dropdown on outside click
   useEffect(() => {
     if (!dropdownOpen) return;
     const handler = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
+        closeDropdown();
       }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [dropdownOpen]);
+  }, [dropdownOpen, closeDropdown]);
 
   const handleColorSelect = (mode: ColorMode) => {
     onColorMode(mode);
-    setDropdownOpen(false);
+    if (mode === 'custom') {
+      setDropdownOpen(true);
+      onDropdownOpenChange?.(true);
+      return;
+    }
+    closeDropdown();
   };
 
   // If user clicks 3D button while dropdown is closed and mode is 'off',
@@ -81,14 +114,17 @@ export function PlayerToolbar({
     if (!is3DActive) {
       onColorMode('original');
     }
-    setDropdownOpen(prev => !prev);
+    const next = !dropdownOpen;
+    setDropdownOpen(next);
+    onDropdownOpenChange?.(next);
   };
 
   return (
     <div
       className={`
-        absolute top-0 left-0 right-0 z-20 flex items-start justify-between p-3 gap-3
+        absolute top-0 left-0 right-0 flex items-start justify-between p-3 gap-3
         transition-all duration-300 ease-out
+        ${dropdownOpen ? 'z-40' : 'z-20'}
         ${visible ? 'opacity-100' : 'opacity-0 pointer-events-none'}
       `}
     >
@@ -160,22 +196,28 @@ export function PlayerToolbar({
 
           {/* Dropdown panel */}
           {dropdownOpen && (
-            <div className="
-              absolute right-0 top-full mt-1.5 z-50
-              bg-black/85 backdrop-blur-xl border border-white/12 rounded-xl
-              overflow-hidden shadow-2xl shadow-black/60 w-48
-            ">
-              <div className="py-1">
+            <div
+              className={`
+                absolute right-0 top-full mt-1.5 z-50
+                bg-black/90 backdrop-blur-xl border border-white/15 rounded-xl
+                overflow-hidden shadow-2xl shadow-black/70
+                flex flex-col sm:flex-row max-h-[75vh] overflow-y-auto sm:overflow-visible
+                ${colorMode === 'custom' ? 'w-68 sm:w-auto' : 'w-48'}
+              `}
+            >
+              <div className={`py-1 ${colorMode === 'custom' ? 'sm:w-44 shrink-0' : 'w-full'}`}>
                 {COLOR_MODES.map((mode) => {
-                  const [l, r] = LENS_COLORS[mode];
+                  const [l, r] = getLensColors(mode, customColors);
                   const isActive = colorMode === mode;
                   return (
                     <button
                       key={mode}
+                      type="button"
                       onClick={() => handleColorSelect(mode)}
                       className={`
-                        w-full flex items-center gap-3 px-3 py-2.5 text-xs text-left
+                        w-full flex items-center gap-2.5 px-3 py-2 text-xs text-left
                         transition-colors duration-100
+                        ${mode === 'custom' ? 'border-t border-white/10 mt-0.5 pt-2.5' : ''}
                         ${isActive
                           ? 'bg-white/10 text-white'
                           : 'text-white/55 hover:bg-white/8 hover:text-white/85'
@@ -183,7 +225,7 @@ export function PlayerToolbar({
                       `}
                     >
                       <GlassesIcon left={l} right={r} />
-                      <span className="flex-1">{COLOR_MODE_LABELS[mode]}</span>
+                      <span className="flex-1 whitespace-nowrap">{COLOR_MODE_LABELS[mode]}</span>
                       {isActive && (
                         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                           <path d="M2 6l3 3 5-5" stroke="#6366f1" strokeWidth="1.5"
@@ -194,6 +236,15 @@ export function PlayerToolbar({
                   );
                 })}
               </div>
+
+              {colorMode === 'custom' && (
+                <div className="border-t sm:border-t-0 sm:border-l border-white/10">
+                  <CustomEyeColorPicker
+                    customColors={customColors}
+                    onChange={onCustomColorsChange}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

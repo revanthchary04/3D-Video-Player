@@ -1,13 +1,25 @@
 'use client';
 
 import { useEffect, useRef, useCallback } from 'react';
-import { renderFrame, DisplayMode, ColorMode } from '@/lib/anaglyphShader';
+import {
+  renderFrame,
+  DisplayMode,
+  ColorMode,
+  VideoSizeMode,
+  PanOffset,
+  CustomEyeColors,
+  DEFAULT_CUSTOM_COLORS,
+} from '@/lib/anaglyphShader';
 
 interface Use3DRendererOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   displayMode: DisplayMode;
   colorMode: ColorMode;
+  customColors?: CustomEyeColors;
+  sizeMode?: VideoSizeMode;
+  zoomLevel?: number;
+  panOffset?: PanOffset;
   isPlaying: boolean;
 }
 
@@ -16,16 +28,27 @@ export function use3DRenderer({
   canvasRef,
   displayMode,
   colorMode,
+  customColors = DEFAULT_CUSTOM_COLORS,
+  sizeMode = 'fit',
+  zoomLevel = 1,
+  panOffset = { x: 0, y: 0 },
   isPlaying,
 }: Use3DRendererOptions): void {
   const rafIdRef = useRef<number | null>(null);
   const displayModeRef = useRef(displayMode);
   const colorModeRef = useRef(colorMode);
+  const customColorsRef = useRef(customColors);
+  const sizeModeRef = useRef(sizeMode);
+  const zoomLevelRef = useRef(zoomLevel);
+  const panOffsetRef = useRef(panOffset);
 
-  // Keep refs in sync so the rAF closure always reads the latest mode
-  // without needing to restart the loop on every toggle
+  // Keep refs in sync so the rAF closure always reads the latest values
   useEffect(() => { displayModeRef.current = displayMode; }, [displayMode]);
   useEffect(() => { colorModeRef.current = colorMode; }, [colorMode]);
+  useEffect(() => { customColorsRef.current = customColors; }, [customColors]);
+  useEffect(() => { sizeModeRef.current = sizeMode; }, [sizeMode]);
+  useEffect(() => { zoomLevelRef.current = zoomLevel; }, [zoomLevel]);
+  useEffect(() => { panOffsetRef.current = panOffset; }, [panOffset]);
 
   /** Resize canvas to match its CSS display size (devicePixelRatio-aware) */
   const syncCanvasSize = useCallback(() => {
@@ -57,7 +80,11 @@ export function use3DRenderer({
       canvas.width,
       canvas.height,
       displayModeRef.current,
-      colorModeRef.current
+      colorModeRef.current,
+      sizeModeRef.current,
+      zoomLevelRef.current,
+      panOffsetRef.current,
+      customColorsRef.current
     );
   }, [videoRef, canvasRef, syncCanvasSize]);
 
@@ -78,7 +105,11 @@ export function use3DRenderer({
         canvas.width,
         canvas.height,
         displayModeRef.current,
-        colorModeRef.current
+        colorModeRef.current,
+        sizeModeRef.current,
+        zoomLevelRef.current,
+        panOffsetRef.current,
+        customColorsRef.current
       );
       rafIdRef.current = requestAnimationFrame(loop);
     };
@@ -128,11 +159,11 @@ export function use3DRenderer({
     };
   }, [videoRef, isPlaying, drawSingleFrame]);
 
-  // Re-render a single frame when mode changes while paused
+  // Re-render a single frame when mode or zoom/pan changes while paused
   useEffect(() => {
     if (isPlaying) return; // loop handles this live
     drawSingleFrame();
-  }, [displayMode, colorMode, isPlaying, drawSingleFrame]);
+  }, [displayMode, colorMode, customColors, sizeMode, zoomLevel, panOffset, isPlaying, drawSingleFrame]);
 
   // Resize observer to keep canvas sharp on window resize
   useEffect(() => {
@@ -149,3 +180,4 @@ export function use3DRenderer({
     return () => ro.disconnect();
   }, [canvasRef, isPlaying, syncCanvasSize, drawSingleFrame]);
 }
+

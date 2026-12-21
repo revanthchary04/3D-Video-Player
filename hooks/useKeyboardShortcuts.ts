@@ -11,6 +11,10 @@ interface ShortcutHandlers {
   toggleFullscreen: () => void;
   toggleColorMode: () => void;
   setDisplayMode: (mode: DisplayMode) => void;
+  cycleSizeMode?: () => void;
+  zoomIn?: () => void;
+  zoomOut?: () => void;
+  resetZoom?: () => void;
   isLoaded: boolean;
 }
 
@@ -22,6 +26,10 @@ export function useKeyboardShortcuts({
   toggleFullscreen,
   toggleColorMode,
   setDisplayMode,
+  cycleSizeMode,
+  zoomIn,
+  zoomOut,
+  resetZoom,
   isLoaded,
 }: ShortcutHandlers) {
   useEffect(() => {
@@ -69,6 +77,27 @@ export function useKeyboardShortcuts({
           e.preventDefault();
           toggleColorMode();
           break;
+        case 'z':
+        case 'Z':
+        case 'a':
+        case 'A':
+          e.preventDefault();
+          cycleSizeMode?.();
+          break;
+        case '+':
+        case '=':
+          e.preventDefault();
+          zoomIn?.();
+          break;
+        case '-':
+        case '_':
+          e.preventDefault();
+          zoomOut?.();
+          break;
+        case '0':
+          e.preventDefault();
+          resetZoom?.();
+          break;
         case '1':
           e.preventDefault();
           setDisplayMode('normal');
@@ -86,5 +115,19 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, seek, currentTime, toggleMute, toggleFullscreen, toggleColorMode, setDisplayMode, isLoaded]);
+  }, [
+    togglePlay,
+    seek,
+    currentTime,
+    toggleMute,
+    toggleFullscreen,
+    toggleColorMode,
+    setDisplayMode,
+    cycleSizeMode,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    isLoaded,
+  ]);
 }
+

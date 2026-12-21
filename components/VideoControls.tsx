@@ -2,6 +2,8 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { VideoPlayerState, VideoPlayerControls } from '@/hooks/useVideoPlayer';
+import { VideoSizeMode } from '@/lib/anaglyphShader';
+import { VideoSizingMenu } from './VideoSizingMenu';
 
 function formatTime(sec: number): string {
   if (!isFinite(sec) || isNaN(sec)) return '0:00';
@@ -17,11 +19,26 @@ const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 interface Props {
   state: VideoPlayerState;
   controls: VideoPlayerControls;
+  sizeMode: VideoSizeMode;
+  zoomLevel: number;
+  onSizeModeChange: (mode: VideoSizeMode) => void;
+  onZoomChange: (zoom: number) => void;
+  onResetZoom: () => void;
   onFullscreen: () => void;
   visible: boolean;
 }
 
-export function VideoControls({ state, controls, onFullscreen, visible }: Props) {
+export function VideoControls({
+  state,
+  controls,
+  sizeMode,
+  zoomLevel,
+  onSizeModeChange,
+  onZoomChange,
+  onResetZoom,
+  onFullscreen,
+  visible,
+}: Props) {
   const progressBarRef = useRef<HTMLDivElement>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
@@ -199,6 +216,15 @@ export function VideoControls({ state, controls, onFullscreen, visible }: Props)
           {/* Spacer */}
           <div className="flex-1" />
 
+          {/* MX Player Sizing Menu */}
+          <VideoSizingMenu
+            sizeMode={sizeMode}
+            zoomLevel={zoomLevel}
+            onSizeModeChange={onSizeModeChange}
+            onZoomChange={onZoomChange}
+            onResetZoom={onResetZoom}
+          />
+
           {/* Playback Speed */}
           <select
             value={playbackRate}
@@ -229,3 +255,4 @@ export function VideoControls({ state, controls, onFullscreen, visible }: Props)
     </div>
   );
 }
+
